@@ -1,0 +1,120 @@
+diff --git a/src/click/core.py b/src/click/core.py
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -2356,6 +2356,7 @@ class Option(Parameter):
+         help: t.Optional[str] = None,
+         hidden: bool = False,
+         show_choices: bool = True,
+         show_envvar: bool = False,
++        mutually_exclusive_with: t.Optional[t.Union[str, t.Sequence[str]]] = None,
+         **attrs: t.Any,
+     ) -> None:
+@@ -2404,6 +2405,13 @@ class Option(Parameter):
+         self.show_choices = show_choices
+         self.show_envvar = show_envvar
+         self.hidden = hidden
++
++        if mutually_exclusive_with is None:
++            self.mutually_exclusive_with: t.Tuple[str, ...] = ()
++        elif isinstance(mutually_exclusive_with, str):
++            self.mutually_exclusive_with = (mutually_exclusive_with,)
++        else:
++            self.mutually_exclusive_with = tuple(mutually_exclusive_with)
+ 
+     def to_info_dict(self) -> t.Dict[str, t.Any]:
+         info_dict = super().to_info_dict()
+@@ -2480,6 +2488,44 @@ class Option(Parameter):
+         else:
+             return None
+ 
++    def _is_conflict_provided(
++        self, ctx: Context, opts: t.Mapping[str, t.Any], conflict: str
++    ) -> t.Tuple[bool, t.Optional[Parameter]]:
++        norm = conflict.lstrip("-").replace("-", "_")
++        other_param: t.Optional[Parameter] = None
++
++        if ctx.command:
++            for param in ctx.command.params:
++                if param is self:
++                    continue
++
++                if param.name in (conflict, norm):
++                    other_param = param
++                    break
++
++                opts_list = getattr(param, "opts", [])
++                sec_opts = getattr(param, "secondary_opts", [])
++
++                if conflict in opts_list or conflict in sec_opts:
++                    other_param = param
++                    break
++
++        other_name = other_param.name if other_param else norm
++        other_source = ctx.get_parameter_source(other_name)
++
++        if other_source is not None and other_source != ParameterSource.DEFAULT:
++            return True, other_param
++
++        if other_name in opts or conflict in opts:
++            return True, other_param
++
++        if other_param is not None:
++            if hasattr(other_param, "value_from_envvar") and other_param.value_from_envvar(ctx) is not None:
++                return True, other_param
++            if ctx.default_map and other_name in ctx.default_map:
++                return True, other_param
++
++        return False, other_param
++
+     def handle_parse_result(
+         self, ctx: Context, opts: t.Mapping[str, t.Any], args: t.List[str]
+     ) -> t.Tuple[t.Any, t.List[str]]:
+@@ -2509,8 +2555,47 @@ class Option(Parameter):
+         if value is None:
+             if self.prompt is not None and (
+                 self.prompt_required
+                 or ctx.get_parameter_source(self.name) is not None
+             ):
+-                value = self.prompt_for_value(ctx)
++                should_prompt = True
++
++                if self.mutually_exclusive_with:
++                    for conflict in self.mutually_exclusive_with:
++                        provided, _ = self._is_conflict_provided(ctx, opts, conflict)
++                        if provided:
++                            should_prompt = False
++                            break
++
++                if should_prompt:
++                    value = self.prompt_for_value(ctx)
++
++        source = ctx.get_parameter_source(self.name)
++        is_provided = source is not None and source != ParameterSource.DEFAULT
++
++        if self.mutually_exclusive_with and is_provided:
++            for conflict in self.mutually_exclusive_with:
++                provided, other_param = self._is_conflict_provided(ctx, opts, conflict)
++
++                if provided:
++                    self_hint = self.opts[0] if self.opts else f"--{self.name}"
++                    for opt in self.opts or []:
++                        if opt.startswith("--"):
++                            self_hint = opt
++                            break
++
++                    other_hint = conflict
++                    if other_param and getattr(other_param, "opts", None):
++                        other_hint = other_param.opts[0]
++                        for opt in other_param.opts:
++                            if opt.startswith("--"):
++                                other_hint = opt
++                                break
++                    elif not other_hint.startswith("-"):
++                        other_hint = f"--{other_hint.replace('_', '-')}"
++
++                    raise UsageError(
++                        f"Option '{self_hint}' is mutually exclusive with '{other_hint}'.",
++                        ctx=ctx,
++                    )
+ 
+         return self.full_process_value(ctx, value), args

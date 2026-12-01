@@ -1,0 +1,81 @@
+diff --git a/src/click/core.py b/src/click/core.py
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -1419,6 +1419,10 @@ class Command(BaseCommand):
+         for param in iter_params(param_order):
+             value, args = param.handle_parse_result(ctx, opts, args)
+ 
++        if not ctx.resilient_parsing:
++            for param in self.get_params(ctx):
++                param.validate_conflicts(ctx)
++
+         if args and not ctx.ignore_unknown_options:
+             raise UsageError(
+                 _("Got unexpected extra argument ({args})").format(
+@@ -2482,6 +2486,9 @@ class Parameter:
+ 
+         return hint
+ 
++    def validate_conflicts(self, ctx: Context) -> None:
++        pass
++
+ 
+ class Option(Parameter):
+     """Options are parameters that have a name and take an argument.  These
+@@ -2544,10 +2551,18 @@ class Option(Parameter):
+         hidden: bool = False,
+         show_choices: bool = True,
+         show_envvar: bool = False,
++        conflicts_with: t.Optional[t.Union[str, t.Iterable[str]]] = None,
+         **attrs: t.Any,
+     ) -> None:
+         super().__init__(param_decls, type=type, **attrs)
+ 
++        if isinstance(conflicts_with, str):
++            self.conflicts_with: t.Optional[t.Tuple[str, ...]] = (conflicts_with,)
++        elif conflicts_with is not None:
++            self.conflicts_with = tuple(conflicts_with)
++        else:
++            self.conflicts_with = None
++
+         if prompt is True:
+             if self.name is None:
+                 raise TypeError("'name' is required with 'prompt=True'.")
+@@ -2791,6 +2806,37 @@ class Option(Parameter):
+ 
+         return super().handle_parse_result(ctx, opts, args)
+ 
++    def validate_conflicts(self, ctx: Context) -> None:
++        if not self.conflicts_with:
++            return
++
++        source = ctx.get_parameter_source(self.name)
++        if source in (None, ParameterSource.DEFAULT):
++            return
++
++        for target in self.conflicts_with:
++            target_param = None
++            if ctx.command:
++                for p in ctx.command.get_params(ctx):
++                    if p.name == target or (
++                        hasattr(p, "opts") and target in p.opts
++                    ):
++                        target_param = p
++                        break
++
++            target_name = (
++                target_param.name if target_param else target.lstrip("-").replace("-", "_")
++            )
++            if target_name == self.name:
++                continue
++
++            target_source = ctx.get_parameter_source(target_name)
++            if target_source not in (None, ParameterSource.DEFAULT):
++                raise BadOptionUsage(
++                    self.opts[0] if self.opts else self.name,
++                    _("Option '{name}' conflicts with '{target}'.").format(name=self.name, target=target_name),
++                    ctx=ctx,
++                )
+ 
+ class Argument(Parameter):
+     """Arguments are positional parameters to a command.  They generally

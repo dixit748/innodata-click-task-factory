@@ -1,0 +1,26 @@
+version = "1.0"
+
+[metadata]
+title = "Add mutually_exclusive_with parameter and validation rule to Option"
+repo = "pallets/click"
+commit = "934813e4d421071a1b3db3973c02fe2721359a6e"
+axis = "New Option Parameter & Validation Rule"
+
+[verification]
+pass_to_pass = [
+  "tests/test_basic.py::test_basic_functionality",
+  "tests/test_basic.py::test_repr",
+  "tests/test_basic.py::test_return_values",
+  "tests/test_basic.py::test_basic_group",
+  "tests/test_basic.py::test_group_commands_dict",
+  "tests/test_basic.py::test_group_from_list",
+  "tests/test_basic.py::test_string_option[args0-S:[no value]]",
+  "tests/test_basic.py::test_string_option[args1-S:[42]]",
+  "tests/test_basic.py::test_string_option[args2-Error: Option '--s' requires an argument.]",
+  "tests/test_basic.py::test_string_option[args3-S:[]]",
+  "tests/test_basic.py::test_string_option[args4-S:[\u2603]]",
+  "tests/test_basic.py::test_int_option[args0-I:[84]]",
+  "tests/test_basic.py::test_int_option[args1-I:[46]]",
+  "tests/test_basic.py::test_int_option[args2-Error: Invalid value for '--i': 'x' is not a valid integer.]",
+  "tests/test_basic.py::test_uuid_option[args0-U:[ba122011-349f-423b-873b-9d6a79c688ab]]",
+]

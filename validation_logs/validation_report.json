@@ -1,0 +1,9 @@
+[
+  {
+    "task": "click-mutually-exclusive-option",
+    "nop_reward": 0.0,
+    "oracle_reward": 0.0,
+    "patch_applied": false,
+    "oracle_stdout": "_basic.py::test_boolean_conversion, argvalues type: chain\nE   Please convert to a list or tuple.\nE   See https://docs.pytest.org/en/stable/deprecations.html#parametrize-iterators\n=========================== short test summary info ===========================\nERROR tests/test_basic.py - pytest.PytestRemovedIn10Warning: Passing a non-Co...\n!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n============================== 1 error in 0.26s ===============================\n"
+  }
+]
